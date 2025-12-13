@@ -1,0 +1,9 @@
+data_ingestion:
+  test_size: 0.2
+feature_engineering:
+  max_features: 600
+model_building:
+  n_estimators: 100
+  random_state: 52
+model_evaluation:
+  positive_label: 1
