@@ -6,7 +6,12 @@ import json
 from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
 import logging
 import yaml
-from dvclive import Live
+try:
+    from dvclive import Live
+    DVCLIVE_AVAILABLE = True
+except ImportError:
+    Live = None
+    DVCLIVE_AVAILABLE = False
 
 # Ensure the "logs" directory exists
 log_dir = 'logs'
@@ -38,7 +43,7 @@ def load_params(params_path: str) -> dict:
         logger.debug('Parameters retrieved from %s', params_path)
         return params
     except FileNotFoundError:
-        logger.error('File not found: %s', params_path)
+        logger.debug('params file not found: %s', params_path)
         raise
     except yaml.YAMLError as e:
         logger.error('YAML error: %s', e)
@@ -149,19 +154,21 @@ def main():
         metrics = evaluate_model(clf, X_test, y_test)
 
         # Experiment tracking using dvclive; log the computed metrics (not trivial self-comparisons)
-        try:
-            with Live(save_dvc_exp=True) as live:
-                for k, v in metrics.items():
-                    live.log_metric(k, v)
-                # Log params only if present
-                if params:
-                    try:
-                        live.log_params(params)
-                    except Exception:
-                        # dvclive.log_params expects a flat dict of parameters; ignore if incompatible
-                        logger.debug('Skipping logging params to dvclive; unsupported format')
-        except Exception as e:
-            logger.warning('dvclive logging failed: %s', e)
+        if DVCLIVE_AVAILABLE:
+            try:
+                with Live(save_dvc_exp=False) as live:
+                    for k, v in metrics.items():
+                        live.log_metric(k, v)
+                    # Log params only if present and flat
+                    if params:
+                        try:
+                            live.log_params(params)
+                        except Exception:
+                            logger.debug('Skipping logging params to dvclive; unsupported format')
+            except Exception as e:
+                logger.warning('dvclive logging failed: %s', e)
+        else:
+            logger.debug('dvclive not available; skipping experiment logging')
         
         save_metrics(metrics, 'reports/metrics.json')
     except Exception as e:
